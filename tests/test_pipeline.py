@@ -1,4 +1,4 @@
-"""Unit and integration tests for every module and function in the RAG pipeline."""
+"""Unit and integration tests for every module, boundary, and mutation in the RAG pipeline."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from main import main as cli_main
 from main import run_pipeline
 from rag_pipeline.generator import FALLBACK_ANSWER, generate_answers, select_answer_from_retrieval
 from rag_pipeline.ingest import (
@@ -31,6 +32,7 @@ from rag_pipeline.tokenizer import (
     tokenize,
 )
 from rag_pipeline.validator import enforce_validation_gate, validate_answer_record
+from validate import main as validate_cli_main
 from validate import verify_artifacts
 
 
@@ -46,6 +48,12 @@ def test_light_stem() -> None:
     assert light_stem("accepted") == "accept"
     assert light_stem("archived") == "archiv"
     assert light_stem("archive") == "archiv"
+    assert light_stem("categories") == "category"
+    assert light_stem("batches") == "batch"
+    assert light_stem("addresses") == "address"
+    assert light_stem("pending") == "pend"
+    assert light_stem("updating") == "updat"
+    assert light_stem("verified") == "verify"
     assert light_stem("access") == "access"
     assert light_stem("address") == "address"
     assert light_stem("reply") == "reply"
@@ -72,6 +80,11 @@ def test_extract_numbers() -> None:
 def test_extract_negations() -> None:
     assert extract_negations("Support agents cannot bypass a manual review.") == {"cannot"}
     assert extract_negations("Screenshots are not accepted.") == {"not"}
+    assert extract_negations("Users can't and shouldn't skip verification; it won't pass.") == {
+        "can't",
+        "shouldn't",
+        "won't",
+    }
     assert extract_negations("You will receive notice soon.") == set()
 
 
@@ -87,6 +100,12 @@ def test_validate_kb_documents_and_queries() -> None:
     with pytest.raises(ValueError):
         validate_kb_documents([])
     with pytest.raises(ValueError):
+        validate_kb_documents({"not": "a list"})
+    with pytest.raises(ValueError):
+        validate_kb_documents([{"doc_id": "", "title": "A", "text": "B"}])
+    with pytest.raises(ValueError):
+        validate_kb_documents([{"doc_id": "D1", "title": "  ", "text": "  "}])
+    with pytest.raises(ValueError):
         validate_kb_documents([
             {"doc_id": "D1", "title": "A", "text": "B"},
             {"doc_id": "D1", "title": "C", "text": "D"},
@@ -94,6 +113,8 @@ def test_validate_kb_documents_and_queries() -> None:
 
     queries = [{"query_id": "Q1", "question": "How?"}]
     assert validate_queries(queries)[0]["query_id"] == "Q1"
+    with pytest.raises(ValueError):
+        validate_queries({"not": "a list"})
     with pytest.raises(ValueError):
         validate_queries([
             {"query_id": "Q1", "question": "A"},
@@ -111,17 +132,31 @@ def test_split_sentences() -> None:
     assert split_sentences("   ") == []
 
 
-def test_chunk_document() -> None:
+def test_chunk_document_boundaries_and_overlap() -> None:
     short_doc = {"doc_id": "D1", "title": "Short", "text": "One short line. Two short lines."}
     short_chunks = chunk_document(short_doc, max_words=50, overlap_sentences=1)
     assert len(short_chunks) == 1
     assert short_chunks[0]["chunk_id"] == "D1#0"
 
-    long_text = " ".join(f"Sentence number {i} contains unique detail {i}." for i in range(1, 12))
-    long_doc = {"doc_id": "D2", "title": "Long", "text": long_text}
-    long_chunks = chunk_document(long_doc, max_words=20, overlap_sentences=1)
-    assert len(long_chunks) > 2
-    assert all(c["doc_id"] == "D2" and c["title"] == "Long" for c in long_chunks)
+    # Title-only / empty text document
+    empty_body_chunks = chunk_document({"doc_id": "D_EMPTY", "title": "Only title", "text": ""})
+    assert len(empty_body_chunks) == 1
+    assert empty_body_chunks[0]["text"] == ""
+    assert empty_body_chunks[0]["body_tokens"] == []
+
+    # Invalid chunk params
+    with pytest.raises(ValueError):
+        chunk_document(short_doc, max_words=0)
+    with pytest.raises(ValueError):
+        chunk_document(short_doc, max_words=20, overlap_sentences=-1)
+
+    # Exact sentence overlap check
+    sents = [f"Sentence {i} holds policy detail {i}." for i in range(1, 7)]
+    overlap_doc = {"doc_id": "D2", "title": "Overlap", "text": " ".join(sents)}
+    chunks = chunk_document(overlap_doc, max_words=14, overlap_sentences=1)
+    assert len(chunks) >= 3
+    first_chunk_last_sentence = split_sentences(chunks[0]["text"])[-1]
+    assert chunks[1]["text"].startswith(first_chunk_last_sentence)
 
 
 def test_compute_kb_hash_and_cache_invalidation(tmp_path: Path) -> None:
@@ -131,7 +166,10 @@ def test_compute_kb_hash_and_cache_invalidation(tmp_path: Path) -> None:
     kb_data = [{"doc_id": "D1", "title": "Alpha", "text": "Reset password within 30 minutes."}]
     kb_file.write_text(json.dumps(kb_data), encoding="utf-8")
 
-    hash1 = compute_kb_hash(kb_file)
+    hash1 = compute_kb_hash(kb_file, max_words=100, overlap_sentences=1)
+    hash_diff_cfg = compute_kb_hash(kb_file, max_words=50, overlap_sentences=1)
+    assert hash_diff_cfg != hash1
+
     idx1 = load_or_build_index(kb_file, cache_dir=cache_dir, use_cache=True)
     assert idx1["cache_hit"] is False
     assert "D1" in idx1["doc_map"]
@@ -159,22 +197,57 @@ def test_compute_kb_hash_and_cache_invalidation(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_build_retriever_and_tiny_corpus_guard(tmp_path: Path) -> None:
-    kb_file = tmp_path / "kb_tiny.json"
-    kb_file.write_text(
+def test_build_retriever_single_and_tiny_corpus_guards(tmp_path: Path) -> None:
+    # N = 1 single-document corpus
+    kb_single = tmp_path / "kb_single.json"
+    kb_single.write_text(
+        json.dumps([{"doc_id": "S1", "title": "Login", "text": "Reset password via email link."}]),
+        encoding="utf-8",
+    )
+    single_state = build_retriever(load_or_build_index(kb_single, use_cache=False))
+    single_res = retrieve_top_k("How to reset password?", single_state, top_k=3)
+    assert len(single_res) == 1
+    assert single_res[0]["doc_id"] == "S1"
+    assert single_res[0]["bm25_score"] > 0.0
+    assert single_res[0]["confidence"] > 0.0
+
+    # N = 2 tiny corpus
+    kb_tiny = tmp_path / "kb_tiny.json"
+    kb_tiny.write_text(
         json.dumps([
             {"doc_id": "X1", "title": "Account login", "text": "Account login uses two-factor codes."},
             {"doc_id": "X2", "title": "Account payout", "text": "Account payout takes 2 business days."},
         ]),
         encoding="utf-8",
     )
-    index_data = load_or_build_index(kb_file, use_cache=False)
-    state = build_retriever(index_data)
-    results = retrieve_top_k("How long does account payout take?", state, top_k=3)
-    assert len(results) == 2
-    assert results[0]["doc_id"] == "X2"
-    assert results[0]["bm25_score"] > 0.0
-    assert results[0]["confidence"] > 0.0
+    tiny_state = build_retriever(load_or_build_index(kb_tiny, use_cache=False))
+    tiny_res = retrieve_top_k("How long does account payout take?", tiny_state, top_k=3)
+    assert len(tiny_res) == 2
+    assert tiny_res[0]["doc_id"] == "X2"
+    assert tiny_res[0]["bm25_score"] > 0.0
+    assert tiny_res[0]["confidence"] > 0.0
+
+
+def test_title_weight_disambiguates_identical_bodies(tmp_path: Path) -> None:
+    kb_file = tmp_path / "kb_title_tie.json"
+    shared_body = "Standard compliance procedures apply to all customer requests."
+    kb_file.write_text(
+        json.dumps([
+            {"doc_id": "D_A", "title": "Account closure", "text": shared_body},
+            {"doc_id": "D_B", "title": "Margin call", "text": shared_body},
+            {"doc_id": "D_C", "title": "Deposit limits", "text": shared_body},
+        ]),
+        encoding="utf-8",
+    )
+    state = build_retriever(load_or_build_index(kb_file, use_cache=False))
+    res = retrieve_top_k("Margin call", state, top_k=3)
+    assert res[0]["doc_id"] == "D_B"
+    assert res[0]["title_score"] > 0.0
+    assert res[0]["bm25_score"] > res[1]["bm25_score"]
+
+    # Mutating title_weight to 0.0 collapses the distinction
+    res_no_title = retrieve_top_k("Margin call", state, top_k=3, title_weight=0.0)
+    assert res_no_title[0]["bm25_score"] == 0.0
 
 
 def test_compute_confidence_bounds(tmp_path: Path) -> None:
@@ -189,14 +262,13 @@ def test_compute_confidence_bounds(tmp_path: Path) -> None:
     )
     state = build_retriever(load_or_build_index(kb_file, use_cache=False))
     q_toks = tokenize("What is the daily transfer limit?")
-    zero_conf = compute_confidence(0.0, q_toks, set(), state)
-    assert zero_conf == 0.0
+    assert compute_confidence(0.0, q_toks, set(), state) == 0.0
     low_conf = compute_confidence(0.5, q_toks, {"limit"}, state)
     high_conf = compute_confidence(5.0, q_toks, set(q_toks), state)
     assert 0.0 < low_conf < high_conf <= 1.0
 
 
-def test_retrieve_top_k_title_boost_and_dedup(tmp_path: Path) -> None:
+def test_retrieve_top_k_dedup_and_empty_query(tmp_path: Path) -> None:
     kb_file = tmp_path / "kb_multi.json"
     long_body = " ".join(
         f"General policy clause {i} applies to standard accounts." for i in range(1, 15)
@@ -213,15 +285,15 @@ def test_retrieve_top_k_title_boost_and_dedup(tmp_path: Path) -> None:
     state = build_retriever(load_or_build_index(kb_file, max_words=25, overlap_sentences=0, use_cache=False))
     results = retrieve_top_k("Wire transfer refund", state, top_k=3)
     assert len(results) == 3
-    doc_ids = [r["doc_id"] for r in results]
-    assert len(set(doc_ids)) == 3
+    assert len({r["doc_id"] for r in results}) == 3
     assert results[0]["doc_id"] == "D2"
     assert [r["rank"] for r in results] == [1, 2, 3]
 
-    # Zero-match query still returns 3 entries with 0.0 confidence
-    zero_results = retrieve_top_k("Quantum telescope nebula", state, top_k=3)
-    assert len(zero_results) == 3
-    assert all(r["confidence"] == 0.0 for r in zero_results)
+    # Zero-match and stopwords-only queries return 3 entries at 0.0 confidence
+    for q in ("Quantum telescope nebula", "What is the?", ""):
+        zero_results = retrieve_top_k(q, state, top_k=3)
+        assert len(zero_results) == 3
+        assert all(r["confidence"] == 0.0 for r in zero_results)
 
 
 def test_run_retrieval_schema(tmp_path: Path) -> None:
@@ -248,64 +320,47 @@ def test_run_retrieval_schema(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_select_answer_from_retrieval_grounded_and_fallback() -> None:
-    strong_entry = {
-        "query_id": "Q1",
-        "question": "Is screenshot accepted?",
-        "results": [
-            {
-                "doc_id": "D4",
-                "title": "Address verification",
-                "chunk_text": "Screenshots are not accepted.",
-                "confidence": 0.72,
-                "query_coverage": 0.8,
-                "rank": 1,
-            },
-            {
-                "doc_id": "D1",
-                "title": "Other",
-                "chunk_text": "Other text.",
-                "confidence": 0.05,
-                "query_coverage": 0.0,
-                "rank": 2,
-            },
-        ],
-    }
-    ans = select_answer_from_retrieval(strong_entry)
-    assert ans["used_fallback"] is False
-    assert ans["citations"] == ["D4"]
-    assert ans["answer"] == "Screenshots are not accepted."
-    assert ans["retrieved_doc_ids"] == ["D4", "D1"]
+def test_select_answer_threshold_boundaries_and_empty_chunk() -> None:
+    def make_entry(conf: float, cov: float, text: str = "Grounded policy text.") -> dict:
+        return {
+            "query_id": "Q1",
+            "question": "Question?",
+            "results": [
+                {
+                    "doc_id": "D1",
+                    "title": "Policy",
+                    "chunk_text": text,
+                    "confidence": conf,
+                    "query_coverage": cov,
+                    "rank": 1,
+                }
+            ],
+        }
 
-    weak_entry = {
-        "query_id": "Q2",
-        "question": "Do you support Apple Pay?",
-        "results": [
-            {
-                "doc_id": "D1",
-                "title": "Password reset",
-                "chunk_text": "Support must verify identity.",
-                "confidence": 0.12,
-                "query_coverage": 0.33,
-                "rank": 1,
-            }
-        ],
-    }
-    fallback = select_answer_from_retrieval(weak_entry)
-    assert fallback["used_fallback"] is True
-    assert fallback["answer"] == FALLBACK_ANSWER
-    assert fallback["citations"] == []
+    # Exact pass boundary (0.35, 0.30)
+    at_boundary = select_answer_from_retrieval(make_entry(0.35, 0.30))
+    assert at_boundary["used_fallback"] is False
+    assert at_boundary["citations"] == ["D1"]
+
+    # Just below confidence boundary
+    below_conf = select_answer_from_retrieval(make_entry(0.3499, 0.90))
+    assert below_conf["used_fallback"] is True
+    assert below_conf["answer"] == FALLBACK_ANSWER
+    assert below_conf["citations"] == []
+
+    # Just below coverage boundary
+    below_cov = select_answer_from_retrieval(make_entry(0.90, 0.2999))
+    assert below_cov["used_fallback"] is True
+    assert below_cov["answer"] == FALLBACK_ANSWER
+
+    # High confidence on title-only empty chunk must still fallback
+    empty_chunk = select_answer_from_retrieval(make_entry(0.90, 1.0, text="   "))
+    assert empty_chunk["used_fallback"] is True
+    assert empty_chunk["answer"] == FALLBACK_ANSWER
 
 
 def test_generate_answers_schema() -> None:
-    entries = [
-        {
-            "query_id": "Q1",
-            "question": "Empty?",
-            "results": [],
-        }
-    ]
-    out = generate_answers(entries)
+    out = generate_answers([{"query_id": "Q1", "question": "Empty?", "results": []}])
     assert len(out) == 1
     assert set(out[0].keys()) == {
         "query_id",
@@ -330,43 +385,96 @@ def test_validate_answer_record_pass_and_failure_cases() -> None:
             {
                 "doc_id": "D2",
                 "chunk_text": "Support agents cannot bypass a manual review after 24 hours.",
-            }
+            },
+            {
+                "doc_id": "D3",
+                "chunk_text": "Archived accounts can usually be restored.",
+            },
         ],
     }
 
     valid = {
         "query_id": "Q1",
         "question": "Can support bypass?",
-        "retrieved_doc_ids": ["D2"],
+        "retrieved_doc_ids": ["D2", "D3"],
         "answer": "Support agents cannot bypass a manual review after 24 hours.",
         "citations": ["D2"],
         "used_fallback": False,
     }
     assert validate_answer_record(valid, retrieval)["passed"] is True
 
+    # Inline [D2] citation tag stripping should still pass lexical grounding
+    inline_tagged = {**valid, "answer": "Support agents cannot bypass a manual review after 24 hours. [D2]"}
+    assert validate_answer_record(inline_tagged, retrieval)["passed"] is True
+
+    # Empty non-fallback answer
+    assert validate_answer_record({**valid, "answer": ""}, retrieval)["passed"] is False
+
     # Missing citation
-    no_cite = {**valid, "citations": []}
-    assert validate_answer_record(no_cite, retrieval)["passed"] is False
+    assert validate_answer_record({**valid, "citations": []}, retrieval)["passed"] is False
 
     # Citation not retrieved
-    bad_cite = {**valid, "citations": ["D9"]}
-    assert validate_answer_record(bad_cite, retrieval)["passed"] is False
+    assert validate_answer_record({**valid, "citations": ["D9"]}, retrieval)["passed"] is False
 
     # Unsupported number
-    bad_num = {**valid, "answer": "Support agents cannot bypass a manual review after 48 hours."}
-    rep_num = validate_answer_record(bad_num, retrieval)
+    rep_num = validate_answer_record(
+        {**valid, "answer": "Support agents cannot bypass a manual review after 48 hours."},
+        retrieval,
+    )
     assert rep_num["passed"] is False
     assert any("numeric" in issue.lower() for issue in rep_num["issues"])
 
     # Unsupported claim token
-    bad_claim = {**valid, "answer": "Support agents cannot bypass a manual review immediately."}
-    assert validate_answer_record(bad_claim, retrieval)["passed"] is False
+    assert (
+        validate_answer_record(
+            {**valid, "answer": "Support agents cannot bypass a manual review immediately."},
+            retrieval,
+        )["passed"]
+        is False
+    )
 
     # Dropped negation
-    dropped_neg = {**valid, "answer": "Support agents bypass a manual review after 24 hours."}
-    rep_neg = validate_answer_record(dropped_neg, retrieval)
+    rep_neg = validate_answer_record(
+        {**valid, "answer": "Support agents bypass a manual review after 24 hours."},
+        retrieval,
+    )
     assert rep_neg["passed"] is False
     assert any("negation" in issue.lower() for issue in rep_neg["issues"])
+
+    # Added negation absent from cited context
+    rep_add_neg = validate_answer_record(
+        {
+            **valid,
+            "answer": "Archived accounts cannot be restored.",
+            "citations": ["D3"],
+        },
+        retrieval,
+    )
+    assert rep_add_neg["passed"] is False
+    assert any("introduces negation" in issue.lower() for issue in rep_add_neg["issues"])
+
+    # Malformed fallback records
+    assert (
+        validate_answer_record(
+            {**valid, "used_fallback": True, "answer": FALLBACK_ANSWER, "citations": ["D2"]},
+            retrieval,
+        )["passed"]
+        is False
+    )
+    assert (
+        validate_answer_record(
+            {**valid, "used_fallback": True, "answer": "Not fallback text", "citations": []},
+            retrieval,
+        )["passed"]
+        is False
+    )
+    assert (
+        validate_answer_record(
+            {**valid, "used_fallback": True, "answer": FALLBACK_ANSWER, "citations": []},
+            retrieval,
+        )["passed"]
+        is True
+    )
 
 
 def test_enforce_validation_gate_converts_failures() -> None:
@@ -394,7 +502,7 @@ def test_enforce_validation_gate_converts_failures() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Stage 5 / Integration & Artifact Verification tests
+# Stage 5 / Integration, CLI & Artifact Verification tests
 # ---------------------------------------------------------------------------
 
 
@@ -409,8 +517,7 @@ def test_build_final_responses() -> None:
             "used_fallback": False,
         }
     ]
-    cleaned = build_final_responses(final_answers)
-    assert cleaned == [
+    assert build_final_responses(final_answers) == [
         {
             "query_id": "Q1",
             "question": "Q?",
@@ -421,7 +528,7 @@ def test_build_final_responses() -> None:
     ]
 
 
-def test_end_to_end_replacement_fixture_and_validate_script(tmp_path: Path) -> None:
+def test_cli_entrypoints_and_validate_error_branches(tmp_path: Path) -> None:
     kb_path = tmp_path / "kb_documents.json"
     queries_path = tmp_path / "queries.json"
 
@@ -454,17 +561,19 @@ def test_end_to_end_replacement_fixture_and_validate_script(tmp_path: Path) -> N
         encoding="utf-8",
     )
 
-    summary = run_pipeline(
-        kb_path=kb_path,
-        queries_path=queries_path,
-        out_dir=tmp_path,
-        cache_dir=tmp_path / ".cache",
-        use_cache=True,
-    )
-    assert summary["num_queries"] == 3
-    assert summary["validation_failures"] == 0
+    exit_code = cli_main([
+        "--kb", str(kb_path),
+        "--queries", str(queries_path),
+        "--out-dir", str(tmp_path),
+        "--cache-dir", str(tmp_path / ".cache"),
+        "--no-cache",
+        "--min-confidence", "0.35",
+        "--min-coverage", "0.30",
+    ])
+    assert exit_code == 0
 
     (tmp_path / "run_summary.md").write_text("# Summary\nTest run.\n", encoding="utf-8")
+    assert validate_cli_main(["--dir", str(tmp_path)]) == 0
 
     answers = json.loads((tmp_path / "answers.json").read_text(encoding="utf-8"))
     by_qid = {a["query_id"]: a for a in answers}
@@ -475,11 +584,33 @@ def test_end_to_end_replacement_fixture_and_validate_script(tmp_path: Path) -> N
     assert by_qid["U3"]["answer"] == FALLBACK_ANSWER
     assert by_qid["U3"]["used_fallback"] is True
 
-    # Validate artifacts pass
-    assert verify_artifacts(tmp_path) == []
+    # Mutation 1: fallback record with non-empty citations
+    bad_fb = json.loads((tmp_path / "answers.json").read_text(encoding="utf-8"))
+    bad_fb[2]["citations"] = ["KB_A"]
+    (tmp_path / "answers.json").write_text(json.dumps(bad_fb), encoding="utf-8")
+    assert verify_artifacts(tmp_path)
 
-    # Corrupt answers.json (uncited non-fallback) -> verify_artifacts catches it
-    answers[0]["citations"] = []
+    # Mutation 2: validation_report failed but answers.json not converted
     (tmp_path / "answers.json").write_text(json.dumps(answers), encoding="utf-8")
-    errors = verify_artifacts(tmp_path)
-    assert errors
+    rep = json.loads((tmp_path / "validation_report.json").read_text(encoding="utf-8"))
+    rep[0]["passed"] = False
+    rep[0]["issues"] = ["Injected failure"]
+    (tmp_path / "validation_report.json").write_text(json.dumps(rep), encoding="utf-8")
+    assert verify_artifacts(tmp_path)
+
+    # Mutation 3: wrong retrieval_results count
+    rep[0]["passed"] = True
+    rep[0]["issues"] = []
+    (tmp_path / "validation_report.json").write_text(json.dumps(rep), encoding="utf-8")
+    ret = json.loads((tmp_path / "retrieval_results.json").read_text(encoding="utf-8"))
+    ret[0]["results"] = ret[0]["results"][:1]
+    (tmp_path / "retrieval_results.json").write_text(json.dumps(ret), encoding="utf-8")
+    assert verify_artifacts(tmp_path)
+
+    # Mutation 4: invalid JSON
+    (tmp_path / "final_responses.json").write_text("{broken json", encoding="utf-8")
+    assert validate_cli_main(["--dir", str(tmp_path)]) == 1
+
+    # Mutation 5: missing artifact
+    (tmp_path / "run_summary.md").unlink()
+    assert verify_artifacts(tmp_path)
