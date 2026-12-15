@@ -1,0 +1,27 @@
+[
+  {
+    "doc_id": "D1",
+    "title": "Password reset",
+    "text": "If a user cannot log in, they can reset their password from the login page. Password reset links expire after 30 minutes. If the user no longer has access to their email, support must verify identity before updating the email address."
+  },
+  {
+    "doc_id": "D2",
+    "title": "Withdrawal review",
+    "text": "Withdrawals may be placed into manual review when account verification is incomplete or unusual activity is detected. Support agents cannot bypass a manual review. Users should be asked to wait for the compliance team to finish the review."
+  },
+  {
+    "doc_id": "D3",
+    "title": "Trading account inactivity",
+    "text": "A trading account may be archived after 12 months of inactivity. Archived accounts can usually be restored after the user completes a reactivation request. Open positions must be closed before archival."
+  },
+  {
+    "doc_id": "D4",
+    "title": "Address verification",
+    "text": "Accepted proof of address documents include utility bills and bank statements dated within the last 6 months. Screenshots are not accepted. The name and address must be clearly visible."
+  },
+  {
+    "doc_id": "D5",
+    "title": "Leverage changes",
+    "text": "Leverage limits depend on jurisdiction, account type, and instrument category. Support should not state a single universal leverage value unless it is explicitly present in the policy document for that user segment."
+  }
+]

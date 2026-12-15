@@ -1,0 +1,18 @@
+[
+  {
+    "query_id": "Q1",
+    "question": "My withdrawal is pending for a long time. Can support approve it manually?"
+  },
+  {
+    "query_id": "Q2",
+    "question": "I uploaded a screenshot of my bank app as proof of address. Is that acceptable?"
+  },
+  {
+    "query_id": "Q3",
+    "question": "What leverage do you offer on forex?"
+  },
+  {
+    "query_id": "Q4",
+    "question": "I lost access to my email and cannot reset my password. What should I do?"
+  }
+]
