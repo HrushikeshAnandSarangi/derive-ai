@@ -1,0 +1,38 @@
+[
+  {
+    "query_id": "Q1",
+    "question": "My withdrawal is pending for a long time. Can support approve it manually?",
+    "answer": "Withdrawals may be placed into manual review when account verification is incomplete or unusual activity is detected. Support agents cannot bypass a manual review. Users should be asked to wait for the compliance team to finish the review.",
+    "citations": [
+      "D2"
+    ],
+    "used_fallback": false
+  },
+  {
+    "query_id": "Q2",
+    "question": "I uploaded a screenshot of my bank app as proof of address. Is that acceptable?",
+    "answer": "Accepted proof of address documents include utility bills and bank statements dated within the last 6 months. Screenshots are not accepted. The name and address must be clearly visible.",
+    "citations": [
+      "D4"
+    ],
+    "used_fallback": false
+  },
+  {
+    "query_id": "Q3",
+    "question": "What leverage do you offer on forex?",
+    "answer": "Leverage limits depend on jurisdiction, account type, and instrument category. Support should not state a single universal leverage value unless it is explicitly present in the policy document for that user segment.",
+    "citations": [
+      "D5"
+    ],
+    "used_fallback": false
+  },
+  {
+    "query_id": "Q4",
+    "question": "I lost access to my email and cannot reset my password. What should I do?",
+    "answer": "If a user cannot log in, they can reset their password from the login page. Password reset links expire after 30 minutes. If the user no longer has access to their email, support must verify identity before updating the email address.",
+    "citations": [
+      "D1"
+    ],
+    "used_fallback": false
+  }
+]

@@ -1,0 +1,22 @@
+[
+  {
+    "query_id": "Q1",
+    "passed": true,
+    "issues": []
+  },
+  {
+    "query_id": "Q2",
+    "passed": true,
+    "issues": []
+  },
+  {
+    "query_id": "Q3",
+    "passed": true,
+    "issues": []
+  },
+  {
+    "query_id": "Q4",
+    "passed": true,
+    "issues": []
+  }
+]
