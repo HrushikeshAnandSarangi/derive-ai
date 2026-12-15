@@ -35,11 +35,9 @@
       "D1",
       "D2"
     ],
-    "answer": "Leverage limits depend on jurisdiction, account type, and instrument category. Support should not state a single universal leverage value unless it is explicitly present in the policy document for that user segment.",
-    "citations": [
-      "D5"
-    ],
-    "used_fallback": false
+    "answer": "INSUFFICIENT_EVIDENCE",
+    "citations": [],
+    "used_fallback": true
   },
   {
     "query_id": "Q4",

@@ -18,7 +18,7 @@ We used **title-weighted Okapi BM25** (`rank_bm25.BM25Okapi`) over a two-level d
 **Hardest sample query: `Q3` — *"What leverage do you offer on forex?"***
 - **Why it is hard:**
   1. **Lexical gap (`1/3` coverage):** Only `"leverage"` appears in `D5`; `"offer"` and `"forex"` do not appear anywhere in `D5` (which uses `"instrument category"` instead of `"forex"`).
-  2. **Policy trap (incomplete numeric answer):** Unlike `Q1`, `Q2`, and `Q4`, the knowledge base intentionally does **not** state a forex leverage ratio. `D5` explicitly instructs support *not* to state a single universal leverage value unless it is present in the policy document for that user segment. A generative system without strict grounding can easily hallucinate a common ratio (e.g., `1:500`), whereas our pipeline retrieves `D5` (`confidence=0.4957`, `query_coverage=0.3333`) and returns the policy rule verbatim with citation `["D5"]`—while rejecting out-of-KB queries below threshold (`min_confidence=0.35`, `min_coverage=0.30`) as `INSUFFICIENT_EVIDENCE`.
+  2. **Policy trap (incomplete numeric answer):** Unlike `Q1`, `Q2`, and `Q4`, the knowledge base intentionally does **not** state a forex leverage ratio. `D5` explicitly instructs support *not* to state a single universal leverage value unless it is present in the policy document for that user segment. A generative system without strict grounding can easily hallucinate a common ratio (e.g., `1:500`). Under `min_confidence=0.35`, `min_coverage=0.30`, and `min_matched_terms=2` (which blocks single-term title-noun false positives), our pipeline retrieves `D5` at rank 1 (`confidence=0.4957`) and safely returns `INSUFFICIENT_EVIDENCE` because only 1 query term (`"leverag"`) matches and no forex leverage policy figure exists in the KB.
 
 ---
 
@@ -28,5 +28,5 @@ We used **title-weighted Okapi BM25** (`rank_bm25.BM25Okapi`) over a two-level d
 | :--- | :--- | :--- | :--- | :--- |
 | **Q1** (`withdrawal pending / approve manually`) | `D2` (`0.3906` / `4.5535`) | `D5` (`0.0629` / `0.2448`) | `D1` (`0.0624` / `0.2351`) | Grounded (`[D2]`) |
 | **Q2** (`screenshot proof of address acceptable`) | `D4` (`0.6182` / `7.1045`) | `D1` (`0.0665` / `0.3190`) | `D2` (`0.0000` / `0.0000`) | Grounded (`[D4]`) |
-| **Q3** (`leverage offer forex`) | `D5` (`0.4957` / `3.2736`) | `D1` (`0.0000` / `0.0000`) | `D2` (`0.0000` / `0.0000`) | Grounded Policy (`[D5]`) |
+| **Q3** (`leverage offer forex`) | `D5` (`0.4957` / `3.2736`) | `D1` (`0.0000` / `0.0000`) | `D2` (`0.0000` / `0.0000`) | Safe Fallback (`INSUFFICIENT_EVIDENCE`) |
 | **Q4** (`lost access email cannot reset password`) | `D1` (`0.8585` / `9.3285`) | `D2` (`0.0781` / `0.3255`) | `D3` (`0.0000` / `0.0000`) | Grounded (`[D1]`) |

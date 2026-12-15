@@ -6,7 +6,12 @@ import argparse
 from pathlib import Path
 from typing import Any, Dict
 
-from rag_pipeline.generator import DEFAULT_MIN_CONFIDENCE, DEFAULT_MIN_COVERAGE, generate_answers
+from rag_pipeline.generator import (
+    DEFAULT_MIN_CONFIDENCE,
+    DEFAULT_MIN_COVERAGE,
+    DEFAULT_MIN_MATCHED_TERMS,
+    generate_answers,
+)
 from rag_pipeline.ingest import load_or_build_index, validate_queries
 from rag_pipeline.io_utils import build_final_responses, load_json, save_json
 from rag_pipeline.retriever import build_retriever, run_retrieval
@@ -22,6 +27,7 @@ def run_pipeline(
     top_k: int = 3,
     min_confidence: float = DEFAULT_MIN_CONFIDENCE,
     min_coverage: float = DEFAULT_MIN_COVERAGE,
+    min_matched_terms: int = DEFAULT_MIN_MATCHED_TERMS,
 ) -> Dict[str, Any]:
     """Execute Ingestion -> Retrieval -> Generation -> Validation and write outputs."""
     output_root = Path(out_dir)
@@ -49,6 +55,7 @@ def run_pipeline(
         retrieval_results=retrieval_results,
         min_confidence=min_confidence,
         min_coverage=min_coverage,
+        min_matched_terms=min_matched_terms,
     )
 
     # Stage 4: Validate & enforce fallback on ungrounded outputs
@@ -95,6 +102,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_MIN_COVERAGE,
         help="Minimum query-term coverage ratio [0.0, 1.0]",
     )
+    parser.add_argument(
+        "--min-matched-terms",
+        type=int,
+        default=DEFAULT_MIN_MATCHED_TERMS,
+        help="Minimum distinct query terms required to match top chunk",
+    )
     return parser.parse_args(argv)
 
 
@@ -110,6 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         top_k=args.top_k,
         min_confidence=args.min_confidence,
         min_coverage=args.min_coverage,
+        min_matched_terms=args.min_matched_terms,
     )
     print(
         f"Pipeline complete: {summary['num_queries']} queries processed across "

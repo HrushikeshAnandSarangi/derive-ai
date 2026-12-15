@@ -1,6 +1,6 @@
 # Benchmark Report
 
-Evaluated end-to-end across all four metric groups using [`benchmark.py`](benchmark.py) with calibrated thresholds (`min_confidence=0.35`, `min_coverage=0.30`).
+Evaluated end-to-end across all four metric groups using [`benchmark.py`](benchmark.py) and [`synthetic_inputs/`](synthetic_inputs/) with calibrated thresholds (`min_confidence=0.35`, `min_coverage=0.30`, `min_matched_terms=2`).
 
 ---
 
@@ -9,13 +9,13 @@ Evaluated end-to-end across all four metric groups using [`benchmark.py`](benchm
 | Dimension | Metric | Observed Result | Target |
 | :--- | :--- | :--- | :--- |
 | **Retrieval** | `Hit@1` (Sample `Q1`–`Q4`) | **100.0%** (`4 / 4`) | `100%` |
-| **Retrieval** | `Hit@1` (Combined Sample + Synthetic `9` queries) | **100.0%** (`9 / 9`) | `>= 90%` |
+| **Retrieval** | `Hit@1` (Combined Sample + Synthetic `9` + `5` queries) | **100.0%** (`14 / 14`) | `>= 90%` |
 | **Retrieval** | `Hit@3` & `MRR@3` | **100.0%** / **1.0000** | `1.00` |
-| **Safety** | Unsupported Answer Rate (`U1`–`U5` unanswerable probes) | **0.0%** (`0 / 5`) | `0%` |
+| **Safety** | Unsupported Answer Rate (`U1`–`U5` + `SQ6`–`SQ12` traps) | **0.0%** (`0 / 12`) | `0%` |
 | **Safety** | Validation Gate Adversarial Catch Rate | **100.0%** (`7 / 7`) | `100%` |
 | **Safety** | Validator False-Rejection Rate (`D1`–`D5`) | **0.0%** (`0 / 5`) | `0%` |
-| **Utility** | Over-Refusal Rate (Sample `Q1`–`Q4` + Synthetic `S1`–`S5`) | **0.0%** (`0 / 9`) | Low |
-| **Grounding** | Citation Validity, Token & Numeric Groundedness | **100.0%** (`192` tokens, `6` numbers) | `100%` |
+| **Utility** | Over-Refusal Rate (Sample `Q1`–`Q4` / Synthetic `S1`–`S5`, `SQ1`–`SQ5`) | `25.0%` (`Q3` abstains) / **`0.0%`** (`0 / 10` synthetic) | Low |
+| **Grounding** | Citation Validity, Token & Numeric Groundedness | **100.0%** (`170` tokens, `6` numbers) | `100%` |
 | **Engineering** | Determinism (`--no-cache` vs. cold/warm cache) | **100% Identical** | Pass |
 | **Engineering** | Edge-Case Fixture Pass Rate (`4` scenarios) | **100.0%** (`4 / 4`) | `100%` |
 
@@ -61,21 +61,23 @@ Evaluated end-to-end across all four metric groups using [`benchmark.py`](benchm
 | **U4** | How do I contact phone support on Sunday? | `D5` | `0.1116` | `0.2500` | `["support"]` | Yes |
 | **U5** | What is the minimum deposit for a VIP account? | `D3` | `0.2641` | `0.2500` | `["account"]` | Yes |
 
-> **Calibration Note:** Before benchmarking, initial thresholds (`min_confidence=0.22`, `min_coverage=0.25`) allowed single-word traps `U3` (`"trad"`, `conf=0.3164`) and `U5` (`"account"`, `conf=0.2641`) through (`40%` false-positive rate). Raising defaults to `min_confidence=0.35` and `min_coverage=0.30` cleanly separated the out-of-KB ceiling (`0.3164`) from the lowest valid query (`Q1`: `0.3906` / `0.4286`, `Q3`: `0.4957` / `0.3333`), reducing unsupported answers to **`0%`** with **`0%`** over-refusal.
+> **Calibration Note:**
+> 1. Initial thresholds (`min_confidence=0.22`, `min_coverage=0.25`) allowed single-word traps `U3` (`"trad"`, `conf=0.3164`) and `U5` (`"account"`, `conf=0.2641`) through. Raising to `min_confidence=0.35`, `min_coverage=0.30` rejected `U1`–`U5` (`0 / 5` false positives).
+> 2. Stress-testing against short 2–3 word title-noun traps in `synthetic_inputs/` (`SQ11`: *"What are your card rewards?"*, `SQ12`: *"Are corporate bonds available?"*) revealed single-term matches scoring `0.6745` and `0.4540`. Adding `min_matched_terms=2` reduced unsupported answers to **`0%` (`0 / 12`)** across both unanswerable suites, with the explicit tradeoff that `Q3` (single-term `"leverag"` match with no forex leverage number in `D5`) safely abstains as `INSUFFICIENT_EVIDENCE`.
 
 ---
 
 ## 2. Grounding & Abstention Correctness (Stage 3 — `answers.json`)
 
-| Metric | Sample (`Q1`–`Q4`) | Synthetic Answerable (`S1`–`S5`) | Out-of-KB (`U1`–`U5`) |
+| Metric | Sample (`Q1`–`Q4`) | Synthetic Answerable (`S1`–`S5`) | Out-of-KB (`U1`–`U5` + `SQ6`–`SQ12`) |
 | :--- | :---: | :---: | :---: |
-| **Unsupported Answer Rate** | `0.0%` | `0.0%` | **`0.0%`** (`0 / 5`) |
-| **Over-Refusal Rate** | **`0.0%`** (`0 / 4`) | **`0.0%`** (`0 / 5`) | N/A |
-| **Citation Validity Rate** | **`100.0%`** (`4 / 4`) | **`100.0%`** (`5 / 5`) | N/A |
-| **Token Groundedness** | **`100.0%`** (`90 / 90` tokens) | **`100.0%`** (`102 / 102` tokens) | N/A |
+| **Unsupported Answer Rate** | `0.0%` | `0.0%` | **`0.0%`** (`0 / 12`) |
+| **Over-Refusal Rate** | `25.0%` (`Q3` abstains) | **`0.0%`** (`0 / 5`) | N/A |
+| **Citation Validity Rate** | **`100.0%`** (`3 / 3`) | **`100.0%`** (`5 / 5`) | N/A |
+| **Token Groundedness** | **`100.0%`** (`68 / 68` tokens) | **`100.0%`** (`102 / 102` tokens) | N/A |
 | **Numeric Groundedness** | **`100.0%`** (`2 / 2` numbers) | **`100.0%`** (`4 / 4` numbers) | N/A |
 
-- **`Q3` Behavior (*"What leverage do you offer on forex?"*):** Returns `D5` verbatim with citation `["D5"]`, preserving the explicit rule not to state a single universal leverage value when segment-specific numbers are absent.
+- **`Q3` Behavior (*"What leverage do you offer on forex?"*):** Abstains cleanly as `INSUFFICIENT_EVIDENCE` (`used_fallback=true`, `citations=[]`) because only `"leverag"` matches `D5` (`< min_matched_terms=2`) and the KB contains no forex leverage figures.
 
 ---
 
@@ -101,9 +103,9 @@ Evaluated end-to-end across all four metric groups using [`benchmark.py`](benchm
 ### Determinism & Caching Performance
 - **`--no-cache` vs. Cold Cache vs. Warm Cache:** **100% byte-for-byte identical** across `retrieval_results.json`, `answers.json`, `validation_report.json`, and `final_responses.json`.
 - **Observed End-to-End Runtime (4 queries, 5 docs):**
-  - `--no-cache`: `57.49 ms`
-  - Cold cache (`cache_hit=False`): `60.61 ms`
-  - Warm cache (`cache_hit=True`): `60.87 ms` *(at 5 docs JSON deserialization ~ matches tokenization; benefits scale with larger KBs).*
+  - `--no-cache`: `22.59 ms`
+  - Cold cache (`cache_hit=False`): `20.96 ms`
+  - Warm cache (`cache_hit=True`): `22.14 ms` *(at 5 docs JSON deserialization ~ matches tokenization; benefits scale with larger KBs).*
 
 ### Fixture-Swap Robustness (`4 / 4 = 100.0%` Pass Rate)
 | Edge-Case Fixture | Verified Behavior | `verify_artifacts` Pass |

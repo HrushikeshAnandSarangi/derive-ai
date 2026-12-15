@@ -321,7 +321,12 @@ def test_run_retrieval_schema(tmp_path: Path) -> None:
 
 
 def test_select_answer_threshold_boundaries_and_empty_chunk() -> None:
-    def make_entry(conf: float, cov: float, text: str = "Grounded policy text.") -> dict:
+    def make_entry(
+        conf: float,
+        cov: float,
+        text: str = "Grounded policy text.",
+        matched_terms: list[str] | None = None,
+    ) -> dict:
         return {
             "query_id": "Q1",
             "question": "Question?",
@@ -332,12 +337,13 @@ def test_select_answer_threshold_boundaries_and_empty_chunk() -> None:
                     "chunk_text": text,
                     "confidence": conf,
                     "query_coverage": cov,
+                    "matched_terms": ["grounded", "policy"] if matched_terms is None else matched_terms,
                     "rank": 1,
                 }
             ],
         }
 
-    # Exact pass boundary (0.35, 0.30)
+    # Exact pass boundary (0.35, 0.30, 2 matched terms)
     at_boundary = select_answer_from_retrieval(make_entry(0.35, 0.30))
     assert at_boundary["used_fallback"] is False
     assert at_boundary["citations"] == ["D1"]
@@ -352,6 +358,11 @@ def test_select_answer_threshold_boundaries_and_empty_chunk() -> None:
     below_cov = select_answer_from_retrieval(make_entry(0.90, 0.2999))
     assert below_cov["used_fallback"] is True
     assert below_cov["answer"] == FALLBACK_ANSWER
+
+    # Single matched term rejected to block title-noun false positives
+    single_term = select_answer_from_retrieval(make_entry(0.80, 0.50, matched_terms=["card"]))
+    assert single_term["used_fallback"] is True
+    assert single_term["answer"] == FALLBACK_ANSWER
 
     # High confidence on title-only empty chunk must still fallback
     empty_chunk = select_answer_from_retrieval(make_entry(0.90, 1.0, text="   "))
@@ -569,6 +580,7 @@ def test_cli_entrypoints_and_validate_error_branches(tmp_path: Path) -> None:
         "--no-cache",
         "--min-confidence", "0.35",
         "--min-coverage", "0.30",
+        "--min-matched-terms", "2",
     ])
     assert exit_code == 0
 
@@ -645,7 +657,7 @@ def test_synthetic_inputs_fixture_regression(tmp_path: Path) -> None:
         assert by_qid[qid]["used_fallback"] is False
         assert by_qid[qid]["citations"] == [expected[qid]]
 
-    # Multi-word out-of-KB traps SQ6-SQ10 must trigger fallback
-    for qid in ("SQ6", "SQ7", "SQ8", "SQ9", "SQ10"):
+    # All out-of-KB traps SQ6-SQ12 (including short single-term title traps) must trigger fallback
+    for qid in ("SQ6", "SQ7", "SQ8", "SQ9", "SQ10", "SQ11", "SQ12"):
         assert by_qid[qid]["used_fallback"] is True
         assert by_qid[qid]["answer"] == FALLBACK_ANSWER
