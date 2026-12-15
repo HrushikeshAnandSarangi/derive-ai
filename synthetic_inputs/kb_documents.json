@@ -1,0 +1,32 @@
+[
+  {
+    "doc_id": "SYN1",
+    "title": "Card chargebacks",
+    "text": "A card chargeback dispute must be submitted within 45 days of the transaction date. Supporting receipts and merchant correspondence are required. Chargeback reviews take up to 30 business days."
+  },
+  {
+    "doc_id": "SYN2",
+    "title": "Two-factor authentication",
+    "text": "Two-factor authentication is mandatory before changing payout bank details. Backup recovery codes can only be used once. If a user loses their authenticator device, support must complete a live video check."
+  },
+  {
+    "doc_id": "SYN3",
+    "title": "Wire transfer fees",
+    "text": "International wire deposits under 500 USD incur a flat 15 USD processing fee. Deposits of 500 USD or more have zero wire fee from our side, though intermediary banks may deduct charges."
+  },
+  {
+    "doc_id": "SYN4",
+    "title": "API key rotation",
+    "text": "REST API keys expire automatically after 90 days of inactivity. Read-only keys cannot place orders or initiate transfers. Secret tokens are shown only once at creation time."
+  },
+  {
+    "doc_id": "SYN5",
+    "title": "Corporate onboarding",
+    "text": "Corporate accounts require a certificate of incorporation, a shareholder register, and beneficial owner identification for anyone holding 25% or more equity. Sole proprietors should apply under an individual account."
+  },
+  {
+    "doc_id": "SYN6",
+    "title": "Margin liquidation",
+    "text": "Open leveraged positions are automatically liquidated when account equity falls below 50% of required margin. Negative balance protection applies to retail accounts after liquidation completes."
+  }
+]

@@ -1,0 +1,50 @@
+[
+  {
+    "query_id": "SQ1",
+    "question": "How many days do I have to file a card chargeback dispute?"
+  },
+  {
+    "query_id": "SQ2",
+    "question": "I lost my authenticator device. What does support require?"
+  },
+  {
+    "query_id": "SQ3",
+    "question": "Is there a processing fee for a 300 USD international wire deposit?"
+  },
+  {
+    "query_id": "SQ4",
+    "question": "Can a read-only REST API key place orders?"
+  },
+  {
+    "query_id": "SQ5",
+    "question": "What equity percentage triggers beneficial owner identification for corporate accounts?"
+  },
+  {
+    "query_id": "SQ6",
+    "question": "What is the daily ATM withdrawal limit on your debit card?"
+  },
+  {
+    "query_id": "SQ7",
+    "question": "Can I stake Ethereum for passive yield?"
+  },
+  {
+    "query_id": "SQ8",
+    "question": "Do you offer corporate credit lines or business loans?"
+  },
+  {
+    "query_id": "SQ9",
+    "question": "What is the inactivity fee for dormant retail accounts?"
+  },
+  {
+    "query_id": "SQ10",
+    "question": "Does your support team offer live phone callbacks on weekends?"
+  },
+  {
+    "query_id": "SQ11",
+    "question": "What are your card rewards?"
+  },
+  {
+    "query_id": "SQ12",
+    "question": "Are corporate bonds available?"
+  }
+]

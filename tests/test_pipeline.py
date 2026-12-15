@@ -614,3 +614,38 @@ def test_cli_entrypoints_and_validate_error_branches(tmp_path: Path) -> None:
     # Mutation 5: missing artifact
     (tmp_path / "run_summary.md").unlink()
     assert verify_artifacts(tmp_path)
+
+
+def test_synthetic_inputs_fixture_regression(tmp_path: Path) -> None:
+    syn_dir = Path("synthetic_inputs")
+    kb_path = syn_dir / "kb_documents.json"
+    queries_path = syn_dir / "queries.json"
+    expected = json.loads((syn_dir / "expected_labels.json").read_text(encoding="utf-8"))
+
+    summary = run_pipeline(
+        kb_path=kb_path,
+        queries_path=queries_path,
+        out_dir=tmp_path,
+        cache_dir=tmp_path / ".cache",
+        use_cache=False,
+    )
+    assert summary["num_queries"] == 12
+    assert summary["validation_failures"] == 0
+
+    (tmp_path / "kb_documents.json").write_text(kb_path.read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "queries.json").write_text(queries_path.read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "run_summary.md").write_text("# Synthetic\n", encoding="utf-8")
+    assert verify_artifacts(tmp_path) == []
+
+    answers = json.loads((tmp_path / "answers.json").read_text(encoding="utf-8"))
+    by_qid = {a["query_id"]: a for a in answers}
+
+    # Answerable queries SQ1-SQ5 must cite gold doc
+    for qid in ("SQ1", "SQ2", "SQ3", "SQ4", "SQ5"):
+        assert by_qid[qid]["used_fallback"] is False
+        assert by_qid[qid]["citations"] == [expected[qid]]
+
+    # Multi-word out-of-KB traps SQ6-SQ10 must trigger fallback
+    for qid in ("SQ6", "SQ7", "SQ8", "SQ9", "SQ10"):
+        assert by_qid[qid]["used_fallback"] is True
+        assert by_qid[qid]["answer"] == FALLBACK_ANSWER
