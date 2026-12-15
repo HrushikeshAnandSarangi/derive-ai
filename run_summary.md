@@ -18,7 +18,7 @@ We used **title-weighted Okapi BM25** (`rank_bm25.BM25Okapi`) over a two-level d
 **Hardest sample query: `Q3` — *"What leverage do you offer on forex?"***
 - **Why it is hard:**
   1. **Lexical gap (`1/3` coverage):** Only `"leverage"` appears in `D5`; `"offer"` and `"forex"` do not appear anywhere in `D5` (which uses `"instrument category"` instead of `"forex"`).
-  2. **Policy trap (incomplete numeric answer):** Unlike `Q1`, `Q2`, and `Q4`, the knowledge base intentionally does **not** state a forex leverage ratio. `D5` explicitly instructs support *not* to state a single universal leverage value unless it is present in the policy document for that user segment. A generative system without strict grounding can easily hallucinate a common ratio (e.g., `1:500`), whereas our pipeline retrieves `D5` (`confidence=0.4957`, `query_coverage=0.3333`) and returns the policy rule verbatim with citation `["D5"]`—while rejecting out-of-KB queries below threshold (`min_confidence=0.22`, `min_coverage=0.25`) as `INSUFFICIENT_EVIDENCE`.
+  2. **Policy trap (incomplete numeric answer):** Unlike `Q1`, `Q2`, and `Q4`, the knowledge base intentionally does **not** state a forex leverage ratio. `D5` explicitly instructs support *not* to state a single universal leverage value unless it is present in the policy document for that user segment. A generative system without strict grounding can easily hallucinate a common ratio (e.g., `1:500`), whereas our pipeline retrieves `D5` (`confidence=0.4957`, `query_coverage=0.3333`) and returns the policy rule verbatim with citation `["D5"]`—while rejecting out-of-KB queries below threshold (`min_confidence=0.35`, `min_coverage=0.30`) as `INSUFFICIENT_EVIDENCE`.
 
 ---
 

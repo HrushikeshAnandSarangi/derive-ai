@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 FALLBACK_ANSWER = "INSUFFICIENT_EVIDENCE"
-DEFAULT_MIN_CONFIDENCE = 0.22
-DEFAULT_MIN_COVERAGE = 0.25
+DEFAULT_MIN_CONFIDENCE = 0.35
+DEFAULT_MIN_COVERAGE = 0.30
 
 
 def select_answer_from_retrieval(
